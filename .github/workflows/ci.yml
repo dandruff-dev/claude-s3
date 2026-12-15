@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  installers:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, archive: tar.gz }
+          - { os: macos-latest, target: aarch64-apple-darwin, archive: tar.gz }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, archive: zip }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - if: runner.os == 'Linux'
+        run: shellcheck install.sh scripts/package.sh
+      - shell: bash
+        run: |
+          scripts/package.sh v0.0.0-ci "${{ matrix.target }}" "${{ matrix.archive }}"
+          cd dist
+          if command -v sha256sum >/dev/null; then sha256sum claude-s3-* > SHA256SUMS; else shasum -a 256 claude-s3-* > SHA256SUMS; fi
+      - if: runner.os != 'Windows'
+        run: |
+          CLAUDE_S3_BASE_URL="file://$PWD/dist" CLAUDE_S3_VERSION=v0.0.0-ci CLAUDE_S3_INSTALL_DIR="$RUNNER_TEMP/bin" sh install.sh
+          "$RUNNER_TEMP/bin/claude-s3" --version
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:CLAUDE_S3_BASE_URL = "$PWD\dist"
+          $env:CLAUDE_S3_VERSION = 'v0.0.0-ci'
+          $env:CLAUDE_S3_INSTALL_DIR = "$env:RUNNER_TEMP\bin"
+          ./install.ps1
+          & "$env:RUNNER_TEMP\bin\claude-s3.exe" --version

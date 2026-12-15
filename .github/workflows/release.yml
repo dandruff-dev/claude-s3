@@ -44,6 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -53,4 +56,4 @@ jobs:
       - if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$TAG" dist/* --title "claude-s3 $TAG" --generate-notes --verify-tag
+        run: gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --title "claude-s3 $TAG" --generate-notes --verify-tag

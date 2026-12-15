@@ -1,6 +1,6 @@
 [package]
 name = "claude-s3"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 authors = ["Om Singh"]
 description = "Unofficial S3-compatible object gateway over claude.ai's sandbox file store"
